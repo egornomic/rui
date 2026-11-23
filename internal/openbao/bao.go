@@ -157,7 +157,8 @@ func findToken() (string, string, error) {
 	return "", "", fmt.Errorf("no OpenBao token (keyhole %s not readable: daemon not running, or the vault not there; no %s)", KeyholeEntry, path)
 }
 
-// defaultKeyholeCmds: `keyhole ask` (the local daemon), then `keyhole get VAULT -i IDENTITY`
+// defaultKeyholeCmds: `keyhole ask` (the local daemon; if it is locked, `keyhole unlock` and
+// ask again), then `keyhole get VAULT -i IDENTITY`
 // when both files are there (the stick is in). VAULT and IDENTITY are per user, never in the
 // code: $RUI_KEYHOLE_VAULT / $RUI_KEYHOLE_ID, else "keyhole_vault" / "keyhole_identity" in
 // ~/.config/rui/settings.json.
@@ -166,6 +167,11 @@ func defaultKeyholeCmds() [][]string {
 		return nil
 	}
 	cmds := [][]string{{"keyhole", "ask", KeyholeEntry}}
+	// A daemon that locked itself after its idle time: unlock it (one touch), so the next runs
+	// are free again, then ask once more. Only when the daemon itself says "locked".
+	if run("keyhole", "session") == "locked" {
+		cmds = append(cmds, []string{"keyhole", "unlock"}, []string{"keyhole", "ask", KeyholeEntry})
+	}
 	vault, id := os.Getenv("RUI_KEYHOLE_VAULT"), os.Getenv("RUI_KEYHOLE_ID")
 	if vault == "" || id == "" {
 		sv, si := keyholeSettings()
@@ -228,6 +234,9 @@ func run(args ...string) string {
 	if len(args) > 1 && args[1] == "get" {
 		fmt.Fprintln(os.Stderr, "rui: OpenBao token from keyhole: touch the key")
 		cmd.Stderr = os.Stderr
+	}
+	if len(args) > 1 && args[1] == "unlock" {
+		fmt.Fprintln(os.Stderr, "rui: the keyhole daemon is locked: touch the key to unlock it")
 	}
 	out, err := cmd.Output()
 	if err != nil {
