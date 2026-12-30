@@ -129,6 +129,14 @@ func setWiFiCmd(c *livebox.Client, enable bool) tea.Cmd {
 	}
 }
 
+func restoreWiFiOnBootCmd(c *livebox.Client) tea.Cmd {
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+		defer cancel()
+		return actionDoneMsg{label: "Enable Wi-Fi on boot", err: c.RestoreWiFiOnBoot(ctx)}
+	}
+}
+
 func fetchGuestWiFi(c *livebox.Client) tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), callTimeout)

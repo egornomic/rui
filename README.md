@@ -117,6 +117,7 @@ The developer tools under `cmd/` (probe, lab, …) still take `-env FILE` for a 
 | `enter`   | Open the selected pane                                       |
 | `r`       | Refresh the current pane                                     |
 | `t`       | Toggle Wi-Fi (on the Wi-Fi pane)                             |
+| `w`       | Save Wi-Fi startup when prompted (FunBox 10, Usługi)         |
 | `b`       | Reboot the router (on Actions pane)                          |
 | `y`       | Copy selected device's **IP** to clipboard (Devices tab)     |
 | `Y`       | Copy selected device's **MAC** to clipboard (Devices tab)    |
@@ -125,6 +126,11 @@ The developer tools under `cmd/` (probe, lab, …) still take `-env FILE` for a 
 `y` / `Y` work both in the device list and inside the device detail
 view, so once you've found `192.168.1.250 Mikro-Tik` (or any device)
 you can paste it straight into `ssh`, `ping`, `mitmproxy`, etc.
+
+On a Polish FunBox 10, Wi-Fi can work after pressing WPS and go down again
+at the next restart. If **Usługi → Wi-Fi** shows **po starcie: wył.**, press
+`w` to enable Wi-Fi on boot. This saves and verifies the permanent Wi-Fi
+power profile. It leaves the running radios and schedules alone.
 
 ## Notes
 

@@ -171,7 +171,12 @@ func (m Model) servicesTiles() []tile {
 
 	wifiSub := "—"
 	wifiSt := stateNeutral
-	if m.wifi != nil {
+	wifiHint := "t toggle"
+	if m.power.CanRestoreWiFiOnBoot(m.info, m.wifi) {
+		wifiSub = "aktywne\npo starcie: wył."
+		wifiSt = stateAction
+		wifiHint = "w: włącz trwale"
+	} else if m.wifi != nil {
 		if m.wifi.Enabled {
 			wifiSub = "aktywne"
 			wifiSt = stateOK
@@ -198,7 +203,7 @@ func (m Model) servicesTiles() []tile {
 		{id: "internet", title: "Internet", subtitle: internetSub, state: internetSt},
 		{id: "tv", title: "TV", subtitle: tvSub, state: tvSt},
 		{id: "phone", title: "Telefon", subtitle: phoneSub, state: phoneSt},
-		{id: "wifi", title: "Wi-Fi", subtitle: wifiSub, state: wifiSt, hint: "t toggle"},
+		{id: "wifi", title: "Wi-Fi", subtitle: wifiSub, state: wifiSt, hint: wifiHint},
 		{id: "guest", title: "Sieć gości", subtitle: guestSub, state: guestSt, hint: "g toggle"},
 		{id: "iot", title: "IoT Wi-Fi", subtitle: "nieaktywna", state: stateOff, hint: "n/a"},
 		{id: "history", title: "Historia podł.", subtitle: "—", state: stateNeutral, hint: "n/a"},

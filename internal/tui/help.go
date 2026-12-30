@@ -50,6 +50,7 @@ var helpRows = []helpRow{
 	{"j / k", "navigate the tile grid", false},
 	{"Enter", "activate the selected tile", false},
 	{"t", "toggle Wi-Fi", false},
+	{"w", "enable Wi-Fi on boot when the FunBox 10 warning appears in Usługi", false},
 	{"g", "toggle guest Wi-Fi", false},
 	{"b", "reboot the router", false},
 	{"x", "log out and quit (Sesja tab)", false},

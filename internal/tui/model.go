@@ -219,6 +219,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case wifiStatusMsg:
 		m.loading = ""
 		if msg.err != nil {
+			m.wifi = nil
 			if !livebox.IsPermissionDenied(msg.err) {
 				m.setError("wifi status", msg.err)
 			}
@@ -256,6 +257,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.loading = ""
 		if msg.err == nil {
 			m.power = msg.status
+		} else {
+			m.power = nil
 		}
 		return m, nil
 
@@ -506,6 +509,11 @@ func (m Model) handleGridKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "enter", " ":
 		if m.gridIdx >= 0 && m.gridIdx < len(tiles) {
 			return m.activateTile(tiles[m.gridIdx])
+		}
+	case "w":
+		if m.current == tabServices && m.power.CanRestoreWiFiOnBoot(m.info, m.wifi) {
+			m.loading = "Saving Wi-Fi startup setting..."
+			return m, restoreWiFiOnBootCmd(m.client)
 		}
 	// Quick toggles still work without drilling into a tile.
 	case "t":
@@ -978,6 +986,7 @@ func (m Model) refreshCurrent() tea.Cmd {
 			tea.Batch(
 				fetchWAN(m.client),
 				fetchWiFi(m.client),
+				fetchPower(m.client),
 				fetchGuestWiFi(m.client),
 				fetchIPTV(m.client),
 				fetchPhone(m.client),

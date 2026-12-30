@@ -242,8 +242,10 @@ func finalize(devices []Device) []Device {
 
 // WiFiStatus reports the high-level Wi-Fi state.
 type WiFiStatus struct {
-	Enabled bool `json:"Enable"`
-	Status  bool `json:"Status"`
+	Enabled           bool `json:"Enable"`
+	Status            bool `json:"Status"`
+	TargetStatus      bool `json:"TargetStatus"`
+	SchedulingEnabled bool `json:"SchedulingEnabled"`
 }
 
 // GetWiFiStatus returns whether the radio is enabled and broadcasting.
@@ -408,11 +410,11 @@ func (c *Client) GetPhone(ctx context.Context) (*PhoneStatus, error) {
 	return st, nil
 }
 
-// PowerProfileSummary is the subset of PowerManagement.getProfiles we care
-// about: whether each named profile is currently active.
+// PowerProfileSummary separates the saved Wi-Fi setting from current activity.
 type PowerProfileSummary struct {
 	LEDActive       bool
 	WiFiSchedActive bool
+	WiFiOnBoot      *bool // nil unless the active profile is permanent and unscheduled
 	DeepActive      bool
 }
 
@@ -421,11 +423,18 @@ func (c *Client) GetPowerProfiles(ctx context.Context) (*PowerProfileSummary, er
 	if err != nil {
 		return nil, err
 	}
+	return decodePowerProfiles(firstNonNil(resp.Status, resp.Data, resp.Result))
+}
+
+func decodePowerProfiles(data json.RawMessage) (*PowerProfileSummary, error) {
 	var raw map[string]struct {
-		Activate bool `json:"Activate"`
-		Status   bool `json:"Status"`
+		Activate  bool
+		Status    bool
+		Enable    *bool
+		Type      string
+		Scheduler struct{ Type string }
 	}
-	if err := json.Unmarshal(firstNonNil(resp.Status, resp.Data, resp.Result), &raw); err != nil {
+	if err := json.Unmarshal(data, &raw); err != nil {
 		return nil, err
 	}
 	out := &PowerProfileSummary{}
@@ -433,12 +442,59 @@ func (c *Client) GetPowerProfiles(ctx context.Context) (*PowerProfileSummary, er
 		out.LEDActive = p.Activate || p.Status
 	}
 	if p, ok := raw["WiFi"]; ok {
-		out.WiFiSchedActive = p.Activate || p.Status
+		out.WiFiSchedActive = p.Type != "Permanent" && (p.Activate || p.Status)
+		if p.Type == "Permanent" && p.Activate && p.Scheduler.Type == "None" {
+			out.WiFiOnBoot = p.Enable
+		}
 	}
 	if p, ok := raw["Deep"]; ok {
 		out.DeepActive = p.Activate || p.Status
 	}
 	return out, nil
+}
+
+// CanRestoreWiFiOnBoot detects the FunBox 10 state where WPS brought Wi-Fi
+// back up but the permanent power profile will turn it off on the next boot.
+func (p *PowerProfileSummary) CanRestoreWiFiOnBoot(info *DeviceInfo, wifi *WiFiStatus) bool {
+	return info != nil && strings.HasPrefix(info.SoftwareVersion, "SGF10-pl-") &&
+		wifi != nil && wifi.Enabled && wifi.Status && wifi.TargetStatus && !wifi.SchedulingEnabled &&
+		p != nil && p.WiFiOnBoot != nil && !*p.WiFiOnBoot
+}
+
+// RestoreWiFiOnBoot rechecks the router before writing. The dashboard may
+// predate a schedule change in the web UI. Leave the running radios alone.
+func (c *Client) RestoreWiFiOnBoot(ctx context.Context) error {
+	info, err := c.GetDeviceInfo(ctx)
+	if err != nil {
+		return err
+	}
+	wifi, err := c.GetWiFiStatus(ctx)
+	if err != nil {
+		return err
+	}
+	power, err := c.GetPowerProfiles(ctx)
+	if err != nil {
+		return err
+	}
+	if !power.CanRestoreWiFiOnBoot(info, wifi) {
+		return errors.New("Wi-Fi startup settings changed, refresh and check again")
+	}
+
+	_, err = c.call(ctx, "PowerManagement", "setProfiles", map[string]any{
+		"profiles": []map[string]any{{"profile": "WiFi", "enable": true}},
+	})
+	if err != nil {
+		return err
+	}
+	// SGF10-pl-02.02.03.11 can save the change without returning true.
+	power, err = c.GetPowerProfiles(ctx)
+	if err != nil {
+		return err
+	}
+	if power.WiFiOnBoot == nil || !*power.WiFiOnBoot {
+		return errors.New("could not verify that Wi-Fi will start on boot")
+	}
+	return nil
 }
 
 // StaticDHCPLease is one fixed/reserved DHCP assignment on the default LAN pool.
